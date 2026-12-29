@@ -2,9 +2,13 @@
 
 [算法定义 / Definitions](algorithm_design.md) · [实现 / Code](../src/cyclo_adamw.py) · [开放问题 / Open problems](dev_roadmap.md)
 
-**结论先行。** 在下述全梯度、无权重衰减、步长充分小且有正下界的条件下，2.1 的四种门控都满足 $\|\nabla f(\theta_t)\|\to0$。相对门控和方向一致门控允许某些步的门值为零，仍能给出与关闭门控相同阶的驻点上界。固定正阈值的界较弱；一维例子说明这种区别不只是证明技巧。
+**结论先行。** 在下述全梯度、无权重衰减、步长充分小且有正下界的条件下，2.2 的四种门控在开启或关闭[介质响应](medium_response.md)时都满足 $\|\nabla f(\theta_t)\|\to0$。相对门控和方向一致门控允许某些步的门值为零，仍能给出与关闭门控相同阶的驻点上界。固定正阈值的界较弱；一维例子说明这种区别不只是证明技巧。
 
-**English summary.** We study the exact discrete update, not a continuous approximation. On a scalar quadratic, fixed positive thresholds give a polynomial tail, whereas historical normalization gives a geometric upper bound, even with an EMA. For general smooth lower-bounded objectives we bound momentum lag by actual displacement. The key to removing gate weights is that the **sum** of adaptive thresholds is controlled by the sum of observed work. No positive lower bound on the gates is assumed. These are sufficient conditions, not training recommendations or a speed comparison with AdamW.
+如果你关心“走到谷底后，为什么还能再上坡？”，可先看[离散能量与总回升预算](energy.md)。它在下面的前缀界之外给出了逐步不等式。
+
+第 1、3 节隔离门控本身，关闭响应。第 2 节是包含响应的命题；证明由原来的逐坐标论证推广到逐张量的矩阵界。
+
+**English summary.** We study the exact discrete update, not a continuous approximation. On a scalar quadratic, fixed positive thresholds give a polynomial tail, whereas historical normalization gives a geometric upper bound, even with an EMA. For general smooth lower-bounded objectives we bound momentum lag by actual displacement. The key to removing gate weights is that the **sum** of adaptive thresholds is controlled by the sum of observed work. No positive lower bound on the gates is assumed. The proof also covers bounded directional contractions in the Adam metric, not arbitrary rotations. These are sufficient conditions, not training recommendations or a speed comparison with AdamW.
 
 ## 1. 一个可以手算的例子 / A scalar separation
 
@@ -64,8 +68,9 @@ $$
 ### 假设与命题 / Assumptions and claim
 
 1. $f:\mathbb R^d\to\mathbb R$ 有下界 $f_{\rm low}$，梯度全局 $L$-Lipschitz，$L>0$。不要求凸。每步、每个张量都使用同一目标的精确梯度 $g_t=\nabla f(\theta_t)$。
-2. 固定有限个非空张量，初始矩为零，按 [2.1 定义](algorithm_design.md) 做偏差修正。`weight_decay=0`。取共同的 $\varepsilon>0$、$\beta_1,\beta_2\in[0,1)$，各张量的门控模式和超参数固定。允许有限热身，允许不同张量选不同门控。
-3. **门控前**的步长（含损失反馈）满足 $0<\eta_-\le\eta_{t,j}\le\eta_+$。要求
+2. 固定有限个非空张量，初始矩为零，按 [算法定义](algorithm_design.md) 做偏差修正。`weight_decay=0`。取共同的 $\varepsilon>0$、$\beta_1,\beta_2\in[0,1)$，各张量的门控模式和超参数固定。允许有限热身，允许不同张量选不同门控。
+3. 每一步、每个张量都用 $z=M\hat m$ 计算门控和更新。对 $D=\operatorname{diag}(\sqrt{\hat v}+\varepsilon)$，要求存在统一的 $0\le a<1$，使对称矩阵 $M$ 满足 $(1-a)D^{-1}\preceq M\preceq D^{-1}$。关闭响应时 $M=D^{-1}$；开启时取 $a$ 为 `response_strength`，见[单侧投影推导](medium_response.md)。不要求 $M$ 独立于当前梯度。
+4. **门控前**的步长（含损失反馈）满足 $0<\eta_-\le\eta_{t,j}\le\eta_+$。要求
 
 $$
 K=\frac{L\beta_1}{1-\beta_1},\qquad \delta=\varepsilon-\eta_+(K+L/2)>0.
@@ -82,13 +87,13 @@ $$
 
 ### 第一步：用实际位移控制动量滞后 / Bound the momentum lag
 
-写 $s_t=\theta_t-\theta_{t+1}$，于是 $s_{t,j}=\eta_{t,j}q_{t,j}d_{t,j}$。令 $e_t=\hat m_t-g_t$。偏差修正给出 $e_1=0$，且对 $t\ge2$，
+写 $s_t=\theta_t-\theta_{t+1}$，于是 $s_{t,j}=\eta_{t,j}q_{t,j}z_{t,j}$。令 $e_t=\hat m_t-g_t$。偏差修正给出 $e_1=0$，且对 $t\ge2$，
 
 $$
 e_t=a_t(e_{t-1}+g_{t-1}-g_t),\qquad a_t=\frac{\beta_1(1-\beta_1^{t-1})}{1-\beta_1^t}\le\beta_1.
 $$
 
-记 $\|z\|_{2,T}^2=\sum_{t=1}^T\|z_t\|^2$，向量范数为欧氏范数。用三角不等式及光滑性，
+对任意序列记 $\|v\|_{2,T}^2=\sum_{t=1}^T\|v_t\|^2$，向量范数为欧氏范数。用三角不等式及光滑性，
 
 $$
 \|e\|_{2,T}\le\beta_1\big(\|e\|_{2,T}+L\|s\|_{2,T}\big)
@@ -99,7 +104,13 @@ $$
 
 ### 第二步：先控制带门值的方向 / Weighted energy
 
-定义 $D_T=\sum_{t\le T,j}\eta_{t,j}q_{t,j}\|d_{t,j}\|^2$。则 $\|s\|_{2,T}^2\le\eta_+D_T$。逐坐标有 $\hat m_i=(\sqrt{\hat v_i}+\varepsilon)d_i$，所以 $\langle\hat m_{t,j},d_{t,j}\rangle\ge\varepsilon\|d_{t,j}\|^2$。用光滑性对位移 $-s_t$ 展开并求和：
+定义 $D_T=\sum_{t\le T,j}\eta_{t,j}q_{t,j}\|z_{t,j}\|^2$。则 $\|s\|_{2,T}^2\le\eta_+D_T$。由于 $0\prec M\preceq D^{-1}\preceq I/\varepsilon$，它的每个特征值 $\mu$ 都满足 $\mu\ge\varepsilon\mu^2$。于是每个张量有
+
+$$
+\langle\hat m,z\rangle=\hat m^\top M\hat m\ge\varepsilon\hat m^\top M^2\hat m=\varepsilon\|z\|^2.
+$$
+
+用光滑性对位移 $-s_t$ 展开并求和：
 
 $$
 \begin{aligned}
@@ -108,17 +119,23 @@ f(\theta_{T+1}) &\le f(\theta_1)-\varepsilon D_T+\sum_{t\le T}\langle e_t,s_t\ra
 \end{aligned}
 $$
 
-令 $\Delta=f(\theta_1)-f_{\rm low}$。对每个前缀都有 $D_T\le\Delta/\delta$，故 $\sum_{t,j}q_{t,j}\|d_{t,j}\|^2$ 和 $\sum_t\|e_t\|^2$ 均有限。又 $f(\theta_t)\le f(\theta_1)$，将光滑性不等式应用于虚拟点 $\theta_t-g_t/L$ 可得
+令 $\Delta=f(\theta_1)-f_{\rm low}$。对每个前缀都有 $D_T\le\Delta/\delta$，故 $\sum_{t,j}q_{t,j}\|z_{t,j}\|^2$ 和 $\sum_t\|e_t\|^2$ 均有限。又 $f(\theta_t)\le f(\theta_1)$，将光滑性不等式应用于虚拟点 $\theta_t-g_t/L$ 可得
 
 $$
 \|g_t\|\le G=\sqrt{2L\Delta}.
 $$
 
-偏差修正后的二阶矩是历史梯度平方的凸组合，故每个坐标的分母在 $[\varepsilon,H]$ 内，其中 $H=G+\varepsilon$。这里不需要额外假设全空间梯度有界。
+偏差修正后的二阶矩是历史梯度平方的凸组合，故每个坐标的分母在 $[\varepsilon,G+\varepsilon]$ 内。此时再使用假设 3 的下界，得到
+
+$$
+H=\frac{G+\varepsilon}{1-a},\qquad I/H\preceq M\preceq I/\varepsilon.
+$$
+
+这里不需要额外假设全空间梯度有界。与不修正的情形相比，$H$ 变大，但步长的充分条件未变。
 
 ### 第三步：把带权界还原为驻点界 / Remove the gate weights
 
-固定一个有 $n$ 个元素的张量，省略 $j$。记 $u_t=\|g_{t,j}\|^2$，$w_t=\|e_{t,j}\|^2$，$P_t=[S_t]_+$。由 $g=\hat m-e$ 有 $u_t\le2H^2\|d_{t,j}\|^2+2w_t$，从而 $\sum_t q_t u_t<\infty$。由 $d_i=(g_i+e_i)/(\sqrt{\hat v_i}+\varepsilon)$ 及 Young 不等式，
+固定一个有 $n$ 个元素的张量，省略 $j$。记 $u_t=\|g_{t,j}\|^2$，$w_t=\|e_{t,j}\|^2$，$P_t=[S_t]_+$。由 $g=M^{-1}z-e$ 和 $\|M^{-1}\|_2\le H$ 有 $u_t\le2H^2\|z_{t,j}\|^2+2w_t$，从而 $\sum_t q_t u_t<\infty$。注意修正后 $M$ 不一定对角。由 $nA_t\le\|g\|\|z\|$、$nS_t=g^\top M(g+e)$、上述矩阵界及 Young 不等式，
 
 $$
 \begin{aligned}
@@ -171,6 +188,8 @@ $$
 
 作用量恒定且方向一致，`relative` 和 `aligned` 在 $0<\kappa\le1$ 时始终取 $q_t=1$，不受热身或 EMA 系数影响。`none` 同样如此，`fixed` 在 $0<h_{DL}\le2Lr^2$ 时也会放行全步。于是 $x_{t+1}=x_t-\ell d_t=-x_t$，归纳得 $x_t=(-1)^{t-1}r$。参数在两点间跳动，梯度范数恒为 $Lr>0$。
 
+**转向也没有打破这个周期。** 首步无历史。第二步起，若前一步从 $-x_t$ 来，则 $y_t=2Lx_t$，$y_t(-d_t)=-4Lx_t^2/\ell<0$。即使实测下降为零、全局阻尼达到上限，也已反向离开，故 $z_t=d_t$，上面的归纳对开启响应仍成立。对应 `test_response_does_not_break_overshoot_cycle`（[测试](../tests/test_response.py)）。
+
 这里没有判断等号情形，也没有证明非零动量时的界最优。关于 Adam 本身的周期现象可参阅 [Bock & Weiß](https://arxiv.org/abs/2210.02070)；上面直接核对了本项目的偏差修正、反馈和门控。对应的 [单元测试](../tests/test_optimizer.py) 是 `test_two_cycle`。
 
 ## 3. 一个随机反例 / Unbiased gradients need not give unbiased gated steps
@@ -197,5 +216,5 @@ $$
 
 - 步长条件很保守。例如 $L=1,\beta_1=0.9,\varepsilon=10^{-8}$ 时要求 $\eta_+<10^{-8}/9.5$。**默认学习率不满足这个例子的充分条件**，不满足条件也不等于发散。
 - 证明只用到 $\eta$ 的上下界，并未证明平方根反馈优于其他反馈或固定步长。退火到零的步长不能直接套用本证明。
-- 小批次噪声、梯度裁剪、缺失梯度、浮点误差和非零解耦权重衰减都可能改变关键等式。例如有衰减时 $s$ 还包含 $\ell\lambda\theta$，不再等于 $\eta qd$。
+- 小批次噪声、梯度裁剪、缺失梯度、浮点误差和非零解耦权重衰减都可能改变关键等式。例如有衰减时 $s$ 还包含 $\ell\lambda\theta$，不再等于 $\eta qz$。
 - This is a derivation for the stated model, open to independent checking. It does not certify the defaults, stochastic convergence, generalization or wall-clock performance.

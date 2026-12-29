@@ -1,4 +1,4 @@
-> **原始提案 / Historical proposal.** 保留最初的物理类比与研究目标。这里的设想不等于已经证明的性质；当前更新方程见 [2.1 算法定义](docs/algorithm_design.md)。
+> **原始提案 / Historical proposal.** 保留最初的物理类比与研究目标。这里的设想不等于已经证明的性质；当前更新方程见 [当前算法定义](docs/algorithm_design.md)。
 
 🚀 项目提案：基于物理摆线原理的深度学习优化器 (Cyclo-AdamW)1. 项目愿景 (Project Vision)Cyclo-AdamW 旨在将经典力学中的变分法 (Calculus of Variations) 与深度学习优化算法结合。
 通过模拟质点在重力场中的最速降线 (Brachistochrone) 与等时曲线 (Tautochrone) 运动，解决传统优化器在非凸高维空间中收敛速度不均、易陷入局部震荡的问题。

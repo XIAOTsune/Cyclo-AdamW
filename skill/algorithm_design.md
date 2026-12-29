@@ -1,4 +1,4 @@
-> **历史草案 / Archived draft.** 本文中的版本号和公式属于旧设计。当前规范见 [2.1 算法定义](../docs/algorithm_design.md)。
+> **历史草案 / Archived draft.** 本文中的版本号和公式属于旧设计。当前规范见 [当前算法定义](../docs/algorithm_design.md)。
 
 # Cyclo-AdamW 算法设计 (v2.1)
 

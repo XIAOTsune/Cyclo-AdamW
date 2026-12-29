@@ -155,9 +155,16 @@ def main():
     adamw_kwargs = {"lr": LEARNING_RATE, "weight_decay": WEIGHT_DECAY}
     adamw_history = run_experiment("AdamW", optim.AdamW, adamw_kwargs, trainloader, testloader)
 
-    cyclo_kwargs = {**adamw_kwargs, "gate": "fixed", "h_dl": 1e-8, "warmup_steps": 500}
+    # Consecutive batches are not paired observations of one fixed objective.
+    cyclo_kwargs = {
+        **adamw_kwargs,
+        "gate": "fixed",
+        "h_dl": 1e-8,
+        "warmup_steps": 500,
+        "response_strength": 0,
+    }
     cyclo_history = run_experiment(
-        "Cyclo-AdamW 2.1", CycloAdamW, cyclo_kwargs, trainloader, testloader
+        "Cyclo-AdamW 2.2 (response off)", CycloAdamW, cyclo_kwargs, trainloader, testloader
     )
 
     results = {
@@ -168,14 +175,14 @@ def main():
             "torch": torch.__version__,
             "device": str(DEVICE),
             "AdamW": adamw_kwargs,
-            "CycloAdamW_2.1": cyclo_kwargs,
+            "CycloAdamW_2.2": cyclo_kwargs,
         },
         "AdamW": adamw_history,
-        "CycloAdamW_2.1": cyclo_history,
+        "CycloAdamW_2.2": cyclo_history,
     }
-    with open("comparison_results_2_1.json", "w") as f:
+    with open("comparison_results_2_2.json", "w") as f:
         json.dump(results, f, indent=4)
-        print("Results saved to comparison_results_2_1.json")
+        print("Results saved to comparison_results_2_2.json")
 
 
 if __name__ == "__main__":

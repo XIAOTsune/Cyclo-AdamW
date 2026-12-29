@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="title desc">
+  <title id="title">走过的路完全一样，下一步该不该拐？</title>
+  <desc id="desc">两个严格凸二次函数沿白线的损失和梯度相同。蓝绿色转向比橙色原提案的终点损失，在地形 A 低约 0.0088，在地形 B 高约 0.0610。背景为各自的等高线。</desc>
+  <defs>
+    <clipPath id="plot"><rect width="716" height="438"/></clipPath>
+    <g id="trace" fill="none" stroke-linejoin="round">
+      <!-- (0,0) → (3/4,1/2); then (5/4,1) or (13/11,1). Scale: 286 px/unit. -->
+      <path d="M117 386 L331.5 243" stroke="#f5f7f2" stroke-width="6"/>
+      <path d="M331.5 243 L474.5 100" stroke="#ffc475" stroke-width="5" stroke-dasharray="9 6"/>
+      <path d="M331.5 243 L455 100" stroke="#56edd3" stroke-width="5"/>
+      <g stroke="#101c26" stroke-width="3">
+        <circle fill="#f5f7f2" cx="117" cy="386" r="8"/>
+        <circle fill="#f5f7f2" cx="331.5" cy="243" r="9"/>
+        <circle fill="#56edd3" cx="455" cy="100" r="8"/>
+        <path fill="#ffc475" d="M474.5 90 l10 10 -10 10 -10 -10Z"/>
+      </g>
+      <path d="M451 94 L419 62 H391" stroke="#56edd3" stroke-width="2"/>
+      <path d="M481 107 L518 144 H545" stroke="#ffc475" stroke-width="2"/>
+      <g fill="#f5f7f2" font-size="22" font-weight="bold" stroke="#10212b" stroke-width="7" paint-order="stroke">
+        <text x="70" y="358">起点  4</text>
+        <text x="353" y="270">当前位置  2</text>
+      </g>
+    </g>
+  </defs>
+  <rect width="1600" height="900" fill="#09151e"/>
+  <g font-family="'Microsoft YaHei','Noto Sans CJK SC','PingFang SC',sans-serif" fill="#f5f7f2">
+    <text x="64" y="63" font-size="21" font-weight="bold" fill="#56edd3" letter-spacing="4">CYCLO-ADAMW  /  2.2</text>
+    <text x="64" y="133" font-size="49" font-weight="bold">走过的路完全一样，下一步该不该拐？</text>
+    <g font-size="22">
+      <path d="M1032 119 h46" stroke="#f5f7f2" stroke-width="5"/><text x="1091" y="127">来路</text>
+      <path d="M1184 119 h46" stroke="#ffc475" stroke-width="5" stroke-dasharray="9 6"/><text x="1243" y="127">原提案</text>
+      <path d="M1359 119 h46" stroke="#56edd3" stroke-width="5"/><text x="1418" y="127">转向</text>
+    </g>
+    <g id="terrain-A" transform="translate(64 185)">
+      <rect width="716" height="610" rx="20" fill="#10222f" stroke="#2a4352" stroke-width="2"/>
+      <text x="30" y="46" font-size="26" font-weight="bold">地形 A　<tspan fill="#acc4d0" font-weight="normal">横向弯曲较弱</tspan></text>
+      <text x="684" y="46" font-size="24" text-anchor="end" fill="#acc4d0">c = 0.1</text>
+      <g transform="translate(0 70)" clip-path="url(#plot)">
+        <rect width="716" height="438" fill="#142f3d"/>
+        <!-- f_c = 71/48 - 1/(18c) + 4/3 (x-11/8)^2 + c/2 (2x-3y+1/(3c))^2 -->
+        <g fill="none" stroke="#4d8996" stroke-opacity="0.45" stroke-width="1.8" transform="matrix(1 -0.6666667 0 0.3333333 510.250 -193.944)">
+          <ellipse rx="758.428" ry="3916.506"/>
+          <ellipse rx="746.197" ry="3853.342"/>
+          <ellipse rx="733.761" ry="3789.125"/>
+          <ellipse rx="721.111" ry="3723.801"/>
+          <ellipse rx="708.235" ry="3657.310"/>
+          <ellipse rx="695.121" ry="3589.588"/>
+          <ellipse rx="681.754" ry="3520.563"/>
+          <ellipse rx="668.120" ry="3450.158"/>
+          <ellipse rx="654.202" ry="3378.286"/>
+          <ellipse rx="639.982" ry="3304.851"/>
+          <ellipse rx="625.438" ry="3229.746"/>
+          <ellipse rx="610.547" ry="3152.854"/>
+          <ellipse rx="595.285" ry="3074.038"/>
+          <ellipse rx="579.621" ry="2993.148"/>
+          <ellipse rx="563.521" ry="2910.010"/>
+          <ellipse rx="546.948" ry="2824.426"/>
+          <ellipse rx="529.856" ry="2736.166"/>
+          <ellipse rx="512.195" ry="2644.963"/>
+          <ellipse rx="493.902" ry="2550.501"/>
+          <ellipse rx="474.906" ry="2452.403"/>
+          <ellipse rx="455.117" ry="2350.213"/>
+          <ellipse rx="434.427" ry="2243.374"/>
+          <ellipse rx="412.702" ry="2131.185"/>
+          <ellipse rx="389.768" ry="2012.753"/>
+          <ellipse rx="365.397" ry="1886.902"/>
+          <ellipse rx="339.280" ry="1752.034"/>
+          <ellipse rx="310.977" ry="1605.879"/>
+          <ellipse rx="279.826" ry="1445.016"/>
+          <ellipse rx="244.742" ry="1263.841"/>
+          <ellipse rx="203.702" ry="1051.912"/>
+          <ellipse rx="151.955" ry="784.692"/>
+          <ellipse rx="68.456" ry="353.505"/>
+        </g>
+        <use xlink:href="#trace"/>
+        <g font-size="29" font-weight="bold" stroke="#10212b" stroke-width="8" paint-order="stroke">
+          <text x="380" y="72" fill="#56edd3" text-anchor="end">1.3371</text>
+          <text x="556" y="154" fill="#ffc475">1.3458</text>
+        </g>
+      </g>
+      <text x="30" y="571" font-size="25" fill="#acc4d0">转向后的损失比原提案</text>
+      <text x="686" y="575" font-weight="bold" font-size="38" text-anchor="end" fill="#56edd3">低 0.0088</text>
+    </g>
+    <g id="terrain-B" transform="translate(820 185)">
+      <rect width="716" height="610" rx="20" fill="#10222f" stroke="#2a4352" stroke-width="2"/>
+      <text x="30" y="46" font-size="26" font-weight="bold">地形 B　<tspan fill="#acc4d0" font-weight="normal">横向弯曲较强</tspan></text>
+      <text x="684" y="46" font-size="24" text-anchor="end" fill="#acc4d0">c = 1</text>
+      <g transform="translate(0 70)" clip-path="url(#plot)">
+        <rect width="716" height="438" fill="#142f3d"/>
+        <!-- f_c = 71/48 - 1/(18c) + 4/3 (x-11/8)^2 + c/2 (2x-3y+1/(3c))^2 -->
+        <g fill="none" stroke="#4d8996" stroke-opacity="0.45" stroke-width="1.8" transform="matrix(1 -0.6666667 0 0.3333333 510.250 92.056)">
+          <ellipse rx="737.929" ry="1205.034"/>
+          <ellipse rx="725.352" ry="1184.495"/>
+          <ellipse rx="712.553" ry="1163.594"/>
+          <ellipse rx="699.519" ry="1142.311"/>
+          <ellipse rx="686.239" ry="1120.623"/>
+          <ellipse rx="672.696" ry="1098.507"/>
+          <ellipse rx="658.874" ry="1075.937"/>
+          <ellipse rx="644.757" ry="1052.883"/>
+          <ellipse rx="630.323" ry="1029.313"/>
+          <ellipse rx="615.551" ry="1005.190"/>
+          <ellipse rx="600.416" ry="980.474"/>
+          <ellipse rx="584.889" ry="955.119"/>
+          <ellipse rx="568.938" ry="929.072"/>
+          <ellipse rx="552.527" ry="902.273"/>
+          <ellipse rx="535.614" ry="874.654"/>
+          <ellipse rx="518.149" ry="846.134"/>
+          <ellipse rx="500.074" ry="816.618"/>
+          <ellipse rx="481.321" ry="785.994"/>
+          <ellipse rx="461.807" ry="754.128"/>
+          <ellipse rx="441.432" ry="720.855"/>
+          <ellipse rx="420.069" ry="685.970"/>
+          <ellipse rx="397.560" ry="649.212"/>
+          <ellipse rx="373.697" ry="610.245"/>
+          <ellipse rx="348.203" ry="568.614"/>
+          <ellipse rx="320.689" ry="523.683"/>
+          <ellipse rx="290.581" ry="474.517"/>
+          <ellipse rx="256.969" ry="419.629"/>
+          <ellipse rx="218.241" ry="356.386"/>
+          <ellipse rx="170.953" ry="279.166"/>
+          <ellipse rx="104.024" ry="169.870"/>
+        </g>
+        <use xlink:href="#trace"/>
+        <g font-size="29" font-weight="bold" stroke="#10212b" stroke-width="8" paint-order="stroke">
+          <text x="380" y="72" fill="#56edd3" text-anchor="end">1.5193</text>
+          <text x="556" y="154" fill="#ffc475">1.4583</text>
+        </g>
+      </g>
+      <text x="30" y="571" font-size="25" fill="#acc4d0">转向后的损失比原提案</text>
+      <text x="686" y="575" font-weight="bold" font-size="38" text-anchor="end" fill="#ffab92">高 0.0610</text>
+    </g>
+    <text x="64" y="854" font-size="23" fill="#acc4d0">沿白线，两个目标的损失和梯度处处相同。背景为等高线，标注为各点的损失。</text>
+    <text x="1536" y="854" text-anchor="end" font-size="21" fill="#acc4d0">二次函数手算例  /  非训练结果</text>
+  </g>
+</svg>
