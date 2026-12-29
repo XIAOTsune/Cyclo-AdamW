@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cyclo-adamw"
+version = "2.1.0"
+description = "AdamW with loss feedback and tensor-wise action gating"
+readme = "README.md"
+authors = [{name = "FAN XIANGYANG"}]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+dependencies = ["torch>=2.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+examples = ["torchvision>=0.15"]
+
+[project.urls]
+Repository = "https://github.com/XIAOTsune/Cyclo-AdamW"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["cyclo_adamw"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,71 +1,47 @@
-# Cyclo-AdamW 验证计划
+# 2.1 核对指南 / Verification without training
 
-## 1. 实验设置
+[README](../README.md) · [算法定义](algorithm_design.md) · [分析与反例](stationarity.md) · [CPU tests](../tests/test_optimizer.py)
 
-### 1.1 数据集
-- **合成数据**:
-    - **二次碗 (Quadratic Bowl)**: $f(x, y) = x^2 + y^2$ (凸优化健全性检查)。
-    - **Rosenbrock 函数**: $f(x, y) = (a - x)^2 + b(y - x^2)^2$ (非凸，标准优化基准)。
-- **真实世界数据**:
-    - **Fashion-MNIST / CIFAR-10**: 图像分类任务。
-    - 模型: 简单 CNN (LeNet-5 变体) 或 ResNet-18 (用于 CIFAR)。
+## 1. 检查公式与实现是否一致
 
-### 1.2 基线 (Baselines)
-- **AdamW**: 标准基线。PyTorch 默认实现。
-- **SGD**: 带动量的随机梯度下降。
+```bash
+python -m pip install -e ".[test]"
+python -m pytest -q
+```
 
-## 2. 指标
-- **训练 Loss 曲线**: 收敛速度。
-- **验证准确率**: 最终泛化性能。
-- **Loss 稳定性**: 后期 Loss 的方差。
-- **步长动态**: 绘制随时间变化的有效学习率，观察“摆线因子”的作用。
+默认只收集 `tests/`。不需要下载训练数据，也不根据精度或速度判断通过与否。下表的 `-k` 值可以传给 `python -m pytest -q -k <关键词>`。
 
-## 3. 测试用例
+| 检查点 / Invariant | `-k` | 应观察到的行为 |
+| --- | --- | --- |
+| AdamW 退化路径 | `adamw_warmup` | 热身或同时关闭两种调节时，小梯度下的参数和矩也与 PyTorch 参考实现一致。 |
+| 损失参考 | `reference` | 先平滑后锁定，参考为零时等待；极端比例被裁剪。 |
+| 阈值与衰减 | `fixed_gate` | 固定门控使用反馈后的步长，衰减只用基础学习率。 |
+| 历史时序 | `previous_action` | 首次门控读热身历史，不提前纳入当前样本。 |
+| 方向抵消 | `alignment` | 门值是一个张量共享的标量，而非逐坐标掩码。 |
+| 联合缩放 | `rescaling` | 对自适应门控，同时缩放损失、梯度和 `eps`，参数更新不变。 |
+| 两点周期 | `two_cycle` | 核对恒定损失下 $1\to -1\to 1$ 的两个更新；反馈与门控均放行全步。 |
+| 随机反例 | `conditional_bias` | 穷举三种取值；不做采样，核对条件平均方向。 |
+| 时钟与恢复 | `clocks or roundtrip` | 缺失梯度不推进张量时钟；恢复前后后续更新一致。 |
+| 接口与错误 | `closure or invalid or sparse` | 闭包只调用一次；输入校验失败不应留下部分更新。 |
 
-### 测试用例 A: 健全性检查 (凸函数)
-- **目标**: 确认基本收敛性。
-- **配置**:
-    - 任务: 最小化 $x^2 + y^2$。
-    - 步数: 1000。
-    - 预期: Loss $\to$ 0。
+这些测试只能发现特定实现错误，不能证明算法收敛。反之，精确算术推导也不能替代检查点、浮点数或接口测试。
 
-### 测试用例 B: 逃离局部极小值 (非凸)
-- **目标**: 检查动态步长是否有助于逃离平坦区域或局部极小值。
-- **配置**:
-    - 任务: Rosenbrock 函数。
-    - 起点: $(-1.2, 1.0)$ (标准困难起点)。
+## 2. 复核理论 / Proof review checklist
 
-### 测试用例 C: 泛化能力 (CIFAR-10)
-- **目标**: 验证在真实数据上的性能。
-- **配置**:
-    - 模型: ResNet-18。
-    - Epochs: 50。
-    - Batch Size: 128。
-    - 对比: Cyclo-AdamW vs AdamW。
+1. 标明所用时钟：全局有效更新 $t$，还是特定张量有梯度的次数 $k$？驻点证明中二者恰好相同。
+2. 区分候选方向、门控后的位移和包含权重衰减的完整位移。检查是否偷用了 $q>0$ 或把 $B$ 当成 Hessian 上界。
+3. 先在有限前缀 $1,\ldots,T$ 上求和，再检查每个常数是否与 $T$ 无关。特别注意 $R_1=A_1$，不是 $(1-\rho)A_1$。
+4. Check the quantifiers. A best-iterate gradient bound is not a last-iterate rate. A conditional one-step bias is not a divergence theorem. For new claims, include a boundary case where an assumption fails.
 
-### 测试用例 D: 热启动机制验证
-- **目标**: 确认前 N 步是否正确退化为 AdamW，以及 $L_{initial}$ 是否正确校准。
-- **配置**:
-    - 设置 `warmup_steps = 100`。
-    - 检查 step 0-99 的 `phi` 是否恒为 1.0。
-    - 检查 step 100 后的 `phi` 是否开始根据 Loss 变化。
+## 3. 如何理解历史数据 / Reading the archive
 
-## 4. 超参数调优计划
-- **$h_{DL}$ (量子阈值)**: 测试值 `[1e-6, 1e-5, 1e-4, 0]`.
-    - 假设: 太高 -> 停滞; 太低 -> 噪声。
-- **$\alpha$ (Loss EMA 衰减)**: 测试值 `[0.9, 0.99]`.
-    - 假设: 影响摆线因子的稳定性。
-- **Warmup Steps**: 测试值 `[0, 1000]`.
-    - 验证对初期不稳定的鲁棒性。
+以下只是对已有文件的索引，**不是 2.1 的基准结果**。两个不同路径的旧版 CIFAR-10 日志不可互换：
 
-## 5. 验证结果总结 (2026-02-07)
+| 旧文件 | AdamW 最后 / 最高测试准确率 | Cyclo-AdamW v2 最后 / 最高测试准确率 |
+| --- | --- | --- |
+| [根目录](../comparison_results.json) | 92.58% / 92.71% | 92.37% / 92.62% |
+| [src 目录](../src/comparison_results.json) | 91.71% / 92.61% | 92.20% / 92.45% |
 
-### Rosenbrock 函数
-- **AdamW**: Final Loss 3.9495
-- **Cyclo-AdamW**: Final Loss **3.3123** (-16%)
-- 结论: 验证了非凸环境下的加速收敛能力。
+两个文件的末轮排序相反。旧 [对比脚本](https://github.com/XIAOTsune/Cyclo-AdamW/blob/2fe5992a7fa541aede4857741e2f0bb87c9c7097/src/cifar10_compare.py) 的 Cyclo 分支在已有梯度后又通过闭包执行一次前向和反向，可能影响 BatchNorm 统计量和时间。不能据此推断优化器本身的速度差异。旧 [Rosenbrock 报告](verification_report.md) 中的 3.3123 属于缺少偏差修正的 V1，不是此版本的结果。
 
-### MNIST 分类 (5 Epochs)
-- **AdamW**: 98.77% Accuracy
-- **Cyclo-AdamW**: **99.00%** Accuracy (+0.23%)
-- 结论: 验证了深度学习任务中的稳定性和泛化优势。
+[当前示例](../examples/) 和 [ResNet-18 脚本](../src/cifar10_compare.py) 与单元测试分离。如未来有人独立进行比较，应提供版本、环境、全部种子、相同初始状态和数据顺序、每步前向/反向次数、同等调参预算，以及预先选定的统计指标。至少区分 AdamW、仅反馈、仅门控和两者同时启用，避免按最佳单次结果归因。

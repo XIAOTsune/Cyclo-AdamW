@@ -12,3 +12,6 @@ src/data/
 **/data/
 *.tar.gz
 *.bin
+.pytest_cache/
+.ruff_cache/
+comparison_results_2_1.json

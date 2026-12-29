@@ -1,3 +1,5 @@
+> **历史计划 / Archived plan.** 当前检查步骤和旧数据的局限见 [核对指南](../docs/verification_plan.md)。
+
 # Cyclo-AdamW 验证计划
 
 ## 1. 实验设置

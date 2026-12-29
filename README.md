@@ -1,179 +1,105 @@
-# Cyclo-AdamW: Physics-Inspired Optimizer for Deep Learning <br> (基于物理摆线原理的深度学习优化器)
+# Cyclo-AdamW
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/release/python-380/)
+**AdamW with loss feedback and per-tensor action gates · 带损失反馈和张量门控的 PyTorch 优化器**
 
-[English](#english) | [中文](#chinese)
+[算法与公式 / Algorithm](docs/algorithm_design.md) · [证明与反例 / Theory](docs/stationarity.md) · [实现 / Source](src/cyclo_adamw.py) · [参与研究 / Open questions](docs/dev_roadmap.md) · [引用 / Cite](CITATION.cff)
 
----
+AdamW 给出了一个候选更新。**如果一个张量里的部分坐标在顺着梯度下降，另一部分却因动量在逆行，这一步该走多远？** Cyclo-AdamW 把这个问题拆成两层：用损失的相对变化调整全局步长，再为每个张量计算一个介于 0 和 1 之间的更新比例。
 
-<a name="english"></a>
-## 🇬🇧 English Description
+**Research status · 2.1.0.** A bounded loss ratio adjusts the global step. Each tensor can then attenuate the candidate Adam direction using its current work, its own history and optionally the sign of its predicted decrease. The project contains an installable implementation, algebraic tests, a deterministic stationarity analysis and a stochastic counterexample. **There are no 2.1 training results or claims of faster training or better accuracy.**
 
-**Cyclo-AdamW** is a novel optimization algorithm that bridges **Classical Mechanics** (Brachistochrone problem) and **Deep Learning**. By modeling the loss landscape as a gravitational potential field, it dynamically adjusts the learning rate and filters noise, achieving faster convergence and better generalization.
+## 一步中发生了什么？ / What changes in one step?
 
-![Cycloid Animation](https://upload.wikimedia.org/wikipedia/commons/3/37/Brachistochrone.gif)
-*(Concept: The Cycloid curve is the fastest path under gravity)*
+令 $d$ 为偏差修正后的 Adam 方向，$g$ 为当前梯度，$\ell$ 为基础学习率。实际更新为
 
-### 🚀 Key Features
+$$
+\theta^+=(1-\ell\lambda)\theta-\ell\,\phi\,q\,d.
+$$
 
-1.  **Cycloid Factor ($\phi$) with Energy Retention**:
-    - Dynamically scales the step size based on **Potential Energy** (Loss).
-    - **Energy Retention ($\gamma$)**: Allows tuning of how aggressively the learning rate decays as loss drops.
-    - **Auto-Calibration**: Automatically resets the potential reference ($L_0$) if the loss landscape shifts significantly.
+- **全局反馈** $\phi$：对平滑损失和固定参考值的比值取幂，再裁剪。默认指数为 $1/2$，保留了 [FAN XIANGYANG 的摆线构思](README_ALGO.md)。这是启发式设计，不是求解最速降线问题。
+- **张量门控** $q$：比较 $A=\operatorname{mean}(|g_i d_i|)$ 与 $S=\operatorname{mean}(g_i d_i)$。前者衡量大小，后者保留方向。门控只缩放梯度更新，不冻结动量，也不缩放解耦权重衰减。
 
-2.  **Quantum Threshold ($h_{DL}$)** via Mean Action Density:
-    - Filters out "thermal noise" updates where the **Mean Action Density** (Average work per parameter) is below a threshold ($h_{DL}$).
-    - **Scale Invariant**: Robust across different layer sizes (Conv2d vs Bias).
-    - Stabilizes training in flat or noisy regions without killing effective gradients.
+| `gate` | 热身后的规则 / After warmup |
+| --- | --- |
+| `none` | $q=1$。只用全局反馈；还可设 `gamma=0` 退化为普通 AdamW 更新。 |
+| `fixed` (default) | 固定正阈值下 $q=\min(1,\ell\phi A/h_{DL})$。`h_dl=0` 关闭此门控。 |
+| `relative` | $q=A/B$。以自身历史为参照，避免固定阈值让小更新多乘一次学习率。 |
+| `aligned` | $q=\max(S,0)/B$。若动量方向与当前梯度整体相反，跳过该张量的梯度更新。 |
 
-### 📊 Performance (Verified)
+Here $B=\max(A,\kappa R_{\rm prev})$, with $R$ an EMA of absolute work $A$. The two adaptive gates use $q=0$ if $B=0$. For example, if $g_i d_i$ is $(4/3,-2/3)$ and $B=1$, `relative` takes a full step while `aligned` takes **one third of both coordinates**. This is not a coordinate mask or a noise detector.
 
-| Task | Metric | AdamW | Cyclo-AdamW | Improvement |
-| :--- | :--- | :--- | :--- | :--- |
-| **Non-Convex Opt** (Rosenbrock) | Final Loss | 3.9495 | **3.3123** | **-16% Loss** |
-| **Image Classif** (MNIST) | Accuracy | 98.77% | **99.00%** | **+0.23% Acc** |
-| **Complex Vision** (CIFAR-10) | Max Accuracy | **92.61%** | 92.45% | -0.16% |
-| | Final Accuracy (Ep 100) | 91.71% | **92.20%** | **+0.49%** |
-| | Avg Accuracy (Ep 50-100) | 91.76% | **92.08%** | **+0.32% (Stable)** |
+## 安装与使用 / Quick start
 
-> *See [Verification Report](docs/verification_report.md) for details.*
-
-### 📦 Installation
-
-Copy the `src/cyclo_adamw.py` file to your project, or clone this repository:
+Python ≥ 3.9, PyTorch ≥ 2.0. Install from this repository:
 
 ```bash
 git clone https://github.com/XIAOTsune/Cyclo-AdamW.git
 cd Cyclo-AdamW
-pip install -r requirements.txt
+python -m pip install .
 ```
 
-### 🛠 Usage
-
-It functions as a drop-in replacement for `torch.optim.AdamW`.
+在现有训练循环中，直接传入本次反向传播使用的损失。以下选择 `aligned` 且关闭热身，方便观察门控；**不是经实验调优的配置**。
 
 ```python
-from src.cyclo_adamw import CycloAdamW
+from cyclo_adamw import CycloAdamW
 
-# Initialize Optimizer
-optimizer = CycloAdamW(
-    model.parameters(),
-    lr=1e-3,
-    weight_decay=1e-2,
-    h_dl=1e-8,          # Quantum Threshold (Default: 1e-8)
-    gamma=0.25,         # Energy Retention (Default: 0.25)
-    warmup_steps=500    # Warmup steps before physics logic activates
-)
+opt = CycloAdamW(model.parameters(), lr=1e-3, gate="aligned", warmup_steps=0)
+
+for inputs, targets in loader:
+    opt.zero_grad(set_to_none=True)
+    loss = criterion(model(inputs), targets)
+    loss.backward()
+    opt.step(loss=loss)  # no second forward/backward pass
 ```
 
----
+Alternatively, `opt.step(closure)` calls the closure once with gradient tracking enabled. The closure must clear gradients, compute the loss, call `backward()` and return the loss. **Use one API, not both.** With feedback enabled, plain `opt.step()` raises an error instead of silently skipping the update.
 
-<a name="chinese"></a>
-## 🇨🇳 中文介绍
+| 设置 / Option | 默认值 / Default | 范围与含义 / Semantics |
+| --- | --- | --- |
+| `lr`, `betas`, `eps`, `weight_decay` | `1e-3`, `(0.9, 0.999)`, `1e-8`, `0.01` | AdamW 参数；衰减始终用基础学习率。 |
+| `warmup_steps` | `500` | 前 500 个有效更新按 AdamW 走，不是线性升温。短于或等于 500 步时默认不会启用反馈或门控。 |
+| `loss_alpha`, `gamma`, `phi_bounds` | `0.9`, `0.5`, `(0.1, 1.2)` | 损失 EMA、反馈指数、裁剪区间。参考值在热身末步或之后第一次出现正 EMA 时锁定。 |
+| `gate`, `h_dl` | `"fixed"`, `1e-8` | 保留固定阈值思路；阈值只用于 `fixed`。 |
+| `kappa`, `action_beta` | `1.0`, `0.9` | 历史参照倍数和作用量 EMA 系数。仅用于 `relative` 和 `aligned`。 |
+| `track_stats` | `False` | 开启后，`opt.diagnostics()` 还会列出每个参与更新的张量的 $A,S,q$ 和有效学习率。 |
 
-**Cyclo-AdamW** 是一个新颖的深度学习优化算法，它将 **经典力学**（最速降线问题）与 **深度学习** 相结合。通过将损失地形建模为重力势能场，它能够动态调整学习率并过滤噪声，从而实现更快的收敛速度和更好的泛化能力。
+**使用边界 / Practical limits**
 
-### 🚀 核心特性
+- `gamma=0` disables loss feedback and permits `opt.step()` after `backward()`. It **does not** disable gating. Use `gamma=0, gate="none"` for the AdamW reduction. `opt.phi` is the global multiplier before gating.
+- Loss must be finite, nonnegative and unscaled when feedback is active. For a signed objective, disable feedback or supply a meaningful nonnegative gap. Adding a constant changes the feedback. In distributed training, ensure all replicas receive the same loss signal; the optimizer does not synchronize it.
+- 使用实数、稠密的 FP32/FP64 参数和梯度。`eps` 和 `fixed` 模式的非零 `h_dl` 不得小于 `torch.finfo(dtype).tiny`。调用者负责梯度有限性。启用反馈时读取一次标量损失，可能触发 GPU 同步；读取张量诊断也可能同步。未实现 fused、capturable 或可微优化器路径。
+- 各参数组可单独设 AdamW 参数和门控参数。损失反馈、热身和诊断开关全局共享。`state_dict()` 包含损失参考值、时钟和门控历史，不含诊断开关或上次读数。旧版优化器状态不能直接加载；可单独加载模型并新建优化器。
 
-1.  **带能量保留的摆线因子 (Cycloid Factor $\phi$)**:
-    - 根据相对于初始状态的**势能**（Loss）动态缩放步长。
-    - **能量保留 ($\gamma$)**: 允许调节学习率随 Loss 下降而衰减的激进程度。
-    - **自动校准**: 如果 Loss 地形发生剧烈变化，自动重置势能参考点 ($L_0$)。
+## 值得核查的三个结论 / Three results to check
 
-2.  **基于平均作用量密度的量子阈值 ($h_{DL}$)**:
-    - 过滤掉“热噪声”更新，即当 **平均作用量密度** (每个参数的平均做功) 低于阈值 ($h_{DL}$) 时，抑制更新。
-    - **尺度不变性**: 对不同大小的层（如大型卷积层与小型偏置层）具有鲁棒性。
-    - 在平坦或嘈杂区域稳定训练，同时保留有效梯度。
+1. **固定阈值有代价。** 在一维二次函数、无动量、无衰减等特定条件下，固定正阈值使目标值出现 $\Theta(1/t)$ 的尾部；相对和方向一致门控有几何上界。关闭门控也有几何上界。
+2. **门值允许为零。** 在全梯度、全局光滑、有下界、无衰减且步长足够小并远离零时，自适应门控仍可推出梯度平方可和。分析不覆盖默认训练配置。步长过大时，即使损失反馈开启，参数也可能在两个非驻点之间反复跳动。
+3. **局部方向正确不代表总体无偏。** 一个只有三个可能取值的随机例子中，未门控方向的条件均值恰好为零，门控后却非零。
 
-### 📊 性能表现 (已验证)
+[逐步推导、假设和反例 / Read the proofs and counterexample](docs/stationarity.md) · [相关工作与算法定义 / Related work](docs/algorithm_design.md)
 
-| 任务 | 指标 | AdamW | Cyclo-AdamW | 提升 |
-| :--- | :--- | :--- | :--- | :--- |
-| **非凸优化** (Rosenbrock) | 最终 Loss | 3.9495 | **3.3123** | **Loss 降低 16%** |
-| **图像分类** (MNIST) | 准确率 | 98.77% | **99.00%** | **准确率提升 0.23%** |
-| **复杂视觉** (CIFAR-10) | 最高准确率 (Max) | **92.61%** | 92.45% | -0.16% |
-| | 最终准确率 (Ep 100) | 91.71% | **92.20%** | **+0.49%** |
-| | 平均准确率 (Ep 50-100) | 91.76% | **92.08%** | **+0.32% (更稳定)** |
-
-> *详见 [验证报告](docs/verification_report.md)。*
-
-### 📦 安装
-
-将 `src/cyclo_adamw.py` 文件复制到您的项目中，或克隆此仓库：
+## 不需要 GPU 也能参与 / Contribute without a GPU
 
 ```bash
-git clone https://github.com/XIAOTsune/Cyclo-AdamW.git
-cd Cyclo-AdamW
-pip install -r requirements.txt
+python -m pip install -e ".[test]"
+python -m pytest -q
 ```
 
-### 🛠 使用方法
+The [CPU tests](tests/test_optimizer.py) check equations and state transitions using small tensors. No dataset download, training or benchmark is involved. Proof reviews, counterexamples and minimal regression tests are welcome. See the [roadmap](docs/dev_roadmap.md) and [verification guide](docs/verification_plan.md).
 
-它可以作为 `torch.optim.AdamW` 的直接替代品使用。
+[示例脚本](examples/) 与 [ResNet-18 脚本](src/cifar10_compare.py) 不属于单元测试。图像示例需安装 `.[examples]`，运行时可能下载数据并训练。历史版本、[旧报告](docs/verification_report.md) 和 [旧 CIFAR-10 对比](docs/cifar10_resnet18_comparison.md) 仅供追溯，不代表 2.1 的性能；当前唯一安装入口是 `cyclo_adamw.CycloAdamW`。
 
-```python
-from src.cyclo_adamw import CycloAdamW
+## 作者、许可与引用 / Credit and license
 
-# 初始化优化器
-optimizer = CycloAdamW(
-    model.parameters(),
-    lr=1e-3,
-    weight_decay=1e-2,
-    h_dl=1e-8,          # 量子阈值 (默认: 1e-8)
-    gamma=0.25,         # 能量保留因子 (默认: 0.25)
-    warmup_steps=500    # 物理逻辑激活前的热启动步数
-)
-```
-
----
-
-## 📂 Project Structure / 项目结构
-
-```
-Cyclo-AdamW/
-├── src/
-│   └── cyclo_adamw.py    # Core implementation / 核心实现
-├── tests/
-│   ├── test_convex.py    # Math function verification / 数学函数验证
-│   ├── test_mnist.py     # Deep learning verification / 深度学习验证
-│   └── test_cifar10.py   # Complex dataset verification / 复杂数据集验证
-├── docs/
-│   ├── algorithm_design.md  # Theory / 理论推导
-│   └── verification_report.md # Results / 验证报告
-└── requirements.txt
-```
-
-## 📝 Citation / 引用
-
-If you use this optimizer in your research, please cite:
-如果您在研究中使用了此优化器，请引用：
+**FAN XIANGYANG** 提出本项目的物理类比与原始构思。若在研究或衍生工作中使用本项目，请注明原作者、仓库与所用版本。Released under [Apache-2.0](LICENSE); see [NOTICE](NOTICE).
 
 ```bibtex
 @misc{CycloAdamW2026,
-  author = {FAN XIANGYANG},
+  author = {FAN, XIANGYANG},
   title = {Cyclo-AdamW: A Physics-Inspired Optimizer},
   year = {2026},
-  publisher = {GitHub},
-  journal = {GitHub repository},
-  howpublished = {\url{https://github.com/XIAOTsune/Cyclo-AdamW}}
+  version = {2.1.0},
+  howpublished = {GitHub repository},
+  url = {https://github.com/XIAOTsune/Cyclo-AdamW}
 }
 ```
-
-## 📄 License / 许可
-This project is licensed under the **Apache License 2.0**.
-本项目采用 **Apache 2.0 许可证**。
-
----
-
-## 💡 Originality Statement / 原创声明
-
-The core concept of bridging **Classical Mechanics (Brachistochrone Curve)** and **Quantum Action Principle** with Deep Learning Optimization was originally conceived by **FAN XIANGYANG**. Unlike standard mathematical modifications, this algorithm is driven by a unique physical worldview.
-
-**Attribution Request**:
-If you find this physics-driven perspective inspiring or use this code in your work, please credit the original author (**FAN XIANGYANG**) and the repository.
-
-**Cyclo-AdamW** 算法的核心思想——将**经典力学（最速降线/摆线）**与**量子作用量原理**引入深度学习优化，是由 **FAN XIANGYANG** 独立构思并原创提出的。这与传统的基于统计学的优化器改进路线截然不同，是基于物理世界观的创新。
-
-**致谢与引用**:
-如果您觉得这种物理驱动的视角通过了启发，或在您的工作中使用了本代码，请务必注明原作者 (**FAN XIANGYANG**) 及本仓库出处。

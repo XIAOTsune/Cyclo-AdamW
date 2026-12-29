@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Cyclo-AdamW, please cite this software and the version used."
+type: software
+title: "Cyclo-AdamW: A Physics-Inspired Optimizer"
+authors:
+  - family-names: FAN
+    given-names: XIANGYANG
+version: 2.1.0
+repository-code: https://github.com/XIAOTsune/Cyclo-AdamW
+license: Apache-2.0
+keywords:
+  - optimization
+  - PyTorch
+  - AdamW
+  - loss feedback
+  - action gating

@@ -1,3 +1,5 @@
+> **历史记录 / Legacy v2 only.** 下文不是 2.1 的结果。仓库中两份日志的末轮排序相反；旧脚本还存在重复前向和反向问题。请先阅读 [核对指南与两份日志](verification_plan.md)，不要直接沿用本报告的性能结论。
+
 # Cyclo-AdamW v2 对比 AdamW：CIFAR-10 (ResNet-18) 实验报告
 
 ## 1. 实验概述

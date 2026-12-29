@@ -1,3 +1,5 @@
+> **历史计划 / Archived plan.** 当前研究问题与参与方式见 [路线图](../docs/dev_roadmap.md)。
+
 # Cyclo-AdamW 项目规划
 
 ## 第一阶段：理论基础与设计
