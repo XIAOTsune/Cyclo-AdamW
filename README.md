@@ -2,6 +2,10 @@
 
 **Cyclo-AdamW 2.2.0 · 带损失反馈、张量门控与可选转向的 PyTorch 优化器**
 
+> **理论工作稿 0.2 · 从单步变分原理到损失自适应动力学**　[PDF（13 页）](paper/Cyclo-working-draft-0.2.pdf) · [正文](paper/manuscript.md) · [推导账本](docs/hamiltonian_memory.md) · [两步原型](examples/two_step_memory.py)
+>
+> 在相同的两次查询和灵敏度预算下，什么时候保留旧梯度能改善最坏终点损失？工作稿版本独立于软件版本。
+
 [创作故事：如果是光，它会怎么走？](docs/origin_story.md) · [视频口播与分镜](docs/video_script.md) · [介质响应推导](docs/medium_response.md)
 
 一支钻头碰到斜岩层时，慢一点，还是换个方向？如果它看不见前方，只知道脚下和身后的坡度，能不能做出这个判断？
@@ -99,16 +103,67 @@ Alternatively, `opt.step(closure)` calls the closure once with gradient tracking
 
 [逐步推导、假设和反例 / Read the proofs and counterexample](docs/stationarity.md) · [相关工作与算法定义 / Related work](docs/algorithm_design.md)
 
+## 为什么是平方根？为什么要记住上一步？ / Theory draft 0.2
+
+**下面是独立的理论研究，尚未改写 2.2.0。** 我们想知道：不先指定平方根反馈或指数动量，只规定优化器要争取什么、能看到什么、要为哪些误差付出代价，会推导出什么更新？
+
+### 一步：既要走得远，也要对输入变化稳定
+
+冻结度规 $D$，把梯度估计 $m$ 写成白化坐标 $x=D^{-1/2}m$，实际位移为 $-D^{-1/2}Y(x)$。让位移长度和响应对信号的局部灵敏度共用一笔预算：
+
+$$
+\|Y(x)\|^2+\sigma^2\|J(x)\|_{\rm op}^2\le R(U)^2,\qquad
+R(U)^2=\frac{2\rho(U+U_0)}{L}.
+$$
+
+这里 $J$ 是响应对输入的雅可比，$\sigma>0$ 是扰动尺度，$L$ 是白化后的光滑常数。$U=f-f_{\rm low}$ 是相对给定下界的损失差，$U_0$ 是固定容差，$\rho$ 控制允许的泰勒余项。
+
+在二维及以上，若要求同一个连续可微响应在**每种信号强度**下都最大化最坏方向的预测下降，唯一解是
+
+$$
+Y(x)=R(U)\frac{x}{\sqrt{\sigma^2+\|x\|^2}}.
+$$
+
+两个平方根有不同来源：步幅上限随 $\sqrt{U+U_0}$ 变化，是因为允许的余项随损失差线性增加；强信号下步幅趋于饱和，是因为输入灵敏度也占预算。若改问**真实下降**，梯度估计失准时，最优决定可能是停步。[变分推导](docs/hamiltonian_response.md) · [预测与真实下降的差距](paper/figures/decision-gap.svg) · [另加指数记忆后的耗散条件](docs/hamiltonian_clock.md)
+
+### 两步：记住旧梯度，还是混合两次梯度？
+
+对同一个有下界的光滑目标做两次精确查询，比较两步后**最坏的终点损失差**，越小越好。第二步都能读到新损失；对新旧梯度的灵敏度用同一块雅可比计价。以 $U=9/2$、初始梯度强度 $r=3$、$L=1$、$\sigma=4$、$U_0=0$、$\rho=1/4$ 为例，三种规则第一步都走 $0.9$：
+
+| 第二步允许读的梯度 | 达界组合的系数比（旧 : 新） | 最坏终点损失差 | 脚本对应行 |
+| --- | ---: | ---: | --- |
+| 只读新梯度 | 0 : 1 | 1.2991501454 | `fresh` |
+| 只读旧梯度，仍计其灵敏度 | 1 : 0 | 1.0804500000 | `old` |
+| 两次梯度都可读 | 10 : 7 | 0.9674179263 | `joint` |
+
+这个例子里，**保留旧梯度有收益，混合两次梯度还有额外收益**。联合预算下，一组达界系数正比于 $r$ 和首步二次模型预报的第二次梯度强度 $\ell$，并非固定的指数平均。
+
+若改为两次输入各有一份扰动预算，且只读旧梯度尚未到达最坏二次函数的最低值，混合严格更好当且仅当归一化扰动交叉矩上界 $\chi<\ell/r$。本例门槛是 $0.7$；$\chi$ 不是两次梯度的余弦。
+
+脚本中的 `replay` 得到更小的 $0.55125$，但它**不计旧梯度的灵敏度**，不能放进上表比较。这种规则还可能在真梯度非零时永久停步。
+
+**适用范围。** 两步结论限定在二维及以上、固定度规、确定性正交等变的策略中。求导时固定标量读数，初始强度 $r$ 预先给定，且 $0<\rho\le27/32$。直接改用实测范数选权，位移可以完全相同，灵敏度却可能超出预算。两步结果不证明长期收敛或神经网络训练加速。
+
+在仓库根目录复现，无需数据集：
+
+```bash
+python -m pip install -e ".[test]"
+python examples/two_step_memory.py
+python -m pytest -q -rs tests/test_hamiltonian_memory.py
+```
+
+[论文 §6 / Paper](paper/manuscript.md) · [两步证明、量纲和反例](docs/hamiltonian_memory.md) · [PyTorch 原型](examples/two_step_memory.py) · [代数与自动微分核验](tests/test_hamiltonian_memory.py) · [研究主账本](docs/hamiltonian_refraction.md)
+
 ## 不需要 GPU 也能参与 / Contribute without a GPU
 
 ```bash
 python -m pip install -e ".[test]"
-python -m pytest -q
+python -m pytest -q -rs
 ```
 
 The [optimizer tests](tests/test_optimizer.py), [directional checks](tests/test_response.py), [energy checks](tests/test_energy.py) and [width identities](tests/test_width.py) use small tensors and explicit algebraic examples. No dataset download, training or benchmark is involved. Proof reviews, counterexamples and minimal regression tests are welcome. See the [roadmap](docs/dev_roadmap.md) and [verification guide](docs/verification_plan.md).
 
-[示例脚本](examples/) 与 [ResNet-18 脚本](src/cifar10_compare.py) 不属于单元测试。图像示例需安装 `.[examples]`，运行时可能下载数据并训练。历史版本、[旧报告](docs/verification_report.md) 和 [旧 CIFAR-10 对比](docs/cifar10_resnet18_comparison.md) 仅供追溯，不代表 2.2 的性能；当前唯一安装入口是 `cyclo_adamw.CycloAdamW`。
+[图像训练示例](examples/) 与 [ResNet-18 脚本](src/cifar10_compare.py) 不属于单元测试。图像示例需安装 `.[examples]`，运行时可能下载数据并训练。历史版本、[旧报告](docs/verification_report.md) 和 [旧 CIFAR-10 对比](docs/cifar10_resnet18_comparison.md) 仅供追溯，不代表 2.2 的性能；当前唯一安装入口是 `cyclo_adamw.CycloAdamW`。
 
 ## 作者、许可与引用 / Credit and license
 

@@ -2,9 +2,9 @@
 
 **《Cyclo：从单步变分原理到损失自适应动力学》**
 
-[阅读工作稿 0.1（PDF，9 页）](Cyclo-working-draft-0.1.pdf) · [正文源稿](manuscript.md) · [图 1](figures/decision-gap.svg) · [参考文献](references.bib)
+[阅读工作稿 0.2（PDF，13 页）](Cyclo-working-draft-0.2.pdf) · [正文源稿](manuscript.md) · [图 1](figures/decision-gap.svg) · [参考文献](references.bib)
 
-这里按论证顺序写论文；[研究账本](../docs/hamiltonian_refraction.md)按发现顺序保留推导、备选模型与反例。工作稿版本与 [Cyclo-AdamW 2.2.0](../docs/algorithm_design.md) 的软件版本分开管理。PDF 是 0.1 版的静态快照；后续修订以 Markdown 与 LaTeX 源稿为准。
+这里按论证顺序写论文；[研究账本](../docs/hamiltonian_refraction.md)按发现顺序保留推导、备选模型与反例。工作稿版本与 [Cyclo-AdamW 2.2.0](../docs/algorithm_design.md) 的软件版本分开管理。PDF 是各版的静态快照，后续修订以 Markdown 与 LaTeX 源稿为准。[上一版 0.1（PDF，9 页）](Cyclo-working-draft-0.1.pdf)保留了单步问题与耗散证明。
 
 ## 哪些问题已经有答案？
 
@@ -13,10 +13,13 @@
 | §2–3，定理 1 | 共享二次预算下，所有强度同时最优的预测响应唯一 | 二维及以上、度规冻结、切线扰动按最坏方向计价。[变分推导](../docs/hamiltonian_response.md) |
 | §4，定理 2 与图 1 | 改求最坏真实下降，固定强度下有精确上界和达到它的规则 | 输入仅含估计及误差界等给定读数；逐半径最优不能直接拼接。[分数与导数核对](../tests/test_hamiltonian_response.py) |
 | §5，命题 3 与定理 4 | 另选指数记忆后可构造可分离能量，并在给定条件下证明离散耗散与梯度平方可和 | 即时确定性损失、精确梯度、正容差、单调有界度规和安全步长。[时钟推导](../docs/hamiltonian_clock.md) · [区间与能量核对](../tests/test_hamiltonian_clock.py) |
+| §6.1–6.3，定理 5 | 相同两次查询与联合灵敏度预算下，保留旧梯度可严格改善最坏终点损失，无需牺牲首步的最优下降 | 初始强度预先给定，确定性、正交等变策略，$0<\rho\le27/32$。只读新梯度已达最坏二次函数的底时没有严格收益。[两步证明](../docs/hamiltonian_memory.md) |
+| §6.4，命题 6 | 两次输入各有扰动预算时，若只用旧梯度还未达底，混合严格更好当且仅当 $\chi<\ell/r$ | $\chi$ 限制扰动交叉矩，不是实测梯度余弦。只用旧梯度仍要支付它的灵敏度代价。[达界构造](../examples/two_step_memory.py) |
+| §6.5，实测选权反例 | 用实测范数替代给定强度，位移不变也可能超出预算 | 可达的二维严格凸二次例子。要对选权一并求导，不能只比较轨迹。[整块雅可比核验](../tests/test_hamiltonian_memory.py) |
 
 ## 下一轮先问什么？
 
-**在相同的查询预算下，保留过去的梯度何时值得？** 先写清目标函数类、每一步可用的信息、决策时域和终点评价量，再比较允许使用历史与只能读取当前信号的规则。不要把指数平均或允许上坡预先写进最优解。若所选问题支持别的记忆规律，或根本不需要记忆，就按结论修订正文。
+**初始强度未知时，是否存在同一个可行响应，在各强度上都达到两步最优值？** 若不能，应量化不知道强度的代价，而不是把实测范数当成外部常数。再问三次查询时，非共线的中间梯度如何影响历史组合，以及能否压缩历史而不损失最坏终点保证。
 
 度规的来源、扰动模型的选择、随机训练的选择偏差与实际性能仍待研究。当前不据此改写生产优化器。
 
@@ -26,10 +29,12 @@
 - 新增文献时核对原文式号及版本，同时更新正文与 `references.bib`。发现特例等价时写明参数对应，不用已有方法的实验结果替代本文证据。
 - 图 1 直接用 SVG 描述两段解析曲线。左图为式 (5)、(9) 的步幅，右图为式 (10) 上的下降；阴影为式 (11)。改动参数时同步核对图、表和临界点。
 
-在仓库根目录运行以下命令（需要 `pytest`、`torch` 和 `mpmath`；缺少 `mpmath` 会跳过区间测试）：
+在仓库根目录运行以下命令。测试依赖包含 `mpmath`；手动配置环境时若缺少它，区间测试会跳过。
 
 ```bash
-python -m pytest -q -rs tests/test_hamiltonian_response.py tests/test_hamiltonian_clock.py
+python -m pip install -e ".[test]"
+python examples/two_step_memory.py
+python -m pytest -q -rs tests/test_hamiltonian_response.py tests/test_hamiltonian_clock.py tests/test_hamiltonian_memory.py
 ```
 
-数值核对用于发现代数、符号和实现错误，不代替函数空间上的证明或训练实验。
+脚本先在同一预算下比较 `fresh`、`old` 和 `joint`，再演示两组交叉矩上界与回放。`paired(1)` 的解与 `old` 相同；`replay` 放松了预算，不属于同一对照。数值核对用于发现代数、符号和实现错误，不代替函数空间上的证明或训练实验。

@@ -2,6 +2,8 @@
 
 [README](../README.md) · [算法定义](algorithm_design.md) · [分析与反例](stationarity.md) · [基础测试](../tests/test_optimizer.py) · [方向响应测试](../tests/test_response.py) · [宽度测试](../tests/test_width.py) · [能量测试](../tests/test_energy.py)
 
+> **另查理论工作稿 0.2：** [论文复核入口](../paper/README.md)列出单步变分、时钟耗散和两步记忆测试。运行 `python examples/two_step_memory.py` 可对照[两步账本](hamiltonian_memory.md)中的六组数值。这些核对不属于 2.2.0 的训练实验。
+
 ## 1. 检查公式与实现是否一致
 
 ```bash
